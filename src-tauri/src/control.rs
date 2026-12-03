@@ -482,13 +482,26 @@ fn stop_course(app: &AppHandle) -> Result<Value, (u16, Value)> {
 /// 讨论任务点：从章节页取话题地址，再在话题页回帖完成。
 const EXTRACT_TOPIC_JS: &str = r##"(function () {
   var out = { kind: "topic", chapterId: "__CHAPTER__", url: "", question: "", error: "" };
+  function findTopic(w, depth) {
+    try {
+      var doc = w.document;
+      if (!doc) return null;
+      var own = doc.getElementById("topicMainDiv");
+      if (own) return { div: own, doc: doc };
+      var frames = doc.querySelectorAll("iframe");
+      for (var i = 0; i < frames.length; i++) {
+        var hit = findTopic(frames[i].contentWindow, depth + 1);
+        if (hit) return hit;
+      }
+    } catch (error) {}
+    return null;
+  }
   try {
-    var d1 = document.querySelector("#iframe").contentWindow.document;
-    var w1 = d1.querySelector("iframe").contentWindow;
-    var w2 = w1.document.getElementById("frame_content").contentWindow;
-    var div = w2.document.getElementById("topicMainDiv");
-    out.url = div ? div.getAttribute("data") : "";
-    out.question = (w2.document.body ? w2.document.body.innerText : "").replace(/\s+/g, " ").trim().slice(0, 200);
+    var hit = findTopic(window, 0);
+    if (hit) {
+      out.url = hit.div.getAttribute("data") || "";
+      out.question = (hit.doc.body ? hit.doc.body.innerText : "").replace(/\s+/g, " ").trim().slice(0, 200);
+    }
   } catch (error) { out.error = String(error); }
   try {
     navigator.sendBeacon("http://127.0.0.1:__PORT__/report?nonce=__NONCE__", new Blob([JSON.stringify(out)], { type: "text/plain" }));

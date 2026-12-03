@@ -101,27 +101,66 @@ const submitQuiz = async (quizDoc, state) => {
   console.info("已确认提交测验答案");
 };
 
+const findConfirmModal = () => {
+  /**
+   * @param {Window} win
+   * @returns {{ modal: HTMLElement, ok: HTMLElement } | null}
+   */
+  const scan = (win) => {
+    try {
+      const doc = win.document;
+      if (!doc) return null;
+      const modal = /** @type {HTMLElement|null} */ (
+        doc.querySelector(SELECTORS.quiz.modalId)
+      );
+      if (modal) {
+        const ok = /** @type {HTMLElement|null} */ (
+          modal.querySelector(SELECTORS.quiz.modalOkBtnId) ||
+            doc.querySelector(SELECTORS.quiz.modalOkBtnId)
+        );
+        if (ok) return { modal, ok };
+      }
+      const frames = doc.querySelectorAll("iframe");
+      for (const frame of frames) {
+        const found = scan(frame.contentWindow);
+        if (found) return found;
+      }
+    } catch (error) {}
+    return null;
+  };
+  return scan(window);
+};
+
+/**
+ * 补点迟到的提交确认弹窗；已处理则返回 false。
+ * @returns {boolean}
+ */
+const dismissConfirmIfShown = () => {
+  const found = findConfirmModal();
+  if (!found || getComputedStyle(found.modal).display === "none") return false;
+  found.ok.click();
+  console.info("补点提交确认弹窗");
+  return true;
+};
+
 const confirmSubmission = async () => {
-  const modal = await wait.element(
-    null,
-    SELECTORS.quiz.modalId,
-    document,
-    "未找到提交确认弹窗",
-  );
-  const popOkBtn = await wait.element(
-    null,
-    SELECTORS.quiz.modalOkBtnId,
-    modal,
-    "未找到弹窗确认按钮",
-  );
-  const opened = await wait.until(
-    () => getComputedStyle(modal).display !== "none",
-  );
-  assert(opened, "等待提交确认弹窗超时");
-  popOkBtn.click();
+  const shown = await wait.until(() => {
+    const found = findConfirmModal();
+    if (!found) return null;
+    return getComputedStyle(found.modal).display !== "none" ? found : null;
+  }, 90000);
+  if (!shown) {
+    console.warn(
+      "未等到提交确认弹窗，可能已直接提交成功，继续等待测验结果",
+    );
+    return;
+  }
+  shown.ok.click();
   const closed = await wait.until(() => {
-    if (getComputedStyle(modal).display === "none") return true;
-    const content = modal.querySelector(SELECTORS.quiz.modalContentId);
+    const found = findConfirmModal();
+    if (!found) return true;
+    if (getComputedStyle(found.modal).display === "none") return true;
+    const content = found.modal.querySelector(SELECTORS.quiz.modalContentId);
     return content?.textContent.includes("未达到及格线") ? true : null;
   });
   assert(closed, "等待提交确认弹窗关闭超时");
@@ -139,6 +178,7 @@ const waitForResult = async (taskDoc, oldDoc, container) => {
     if (container.classList.contains(SELECTORS.taskPoint.finishedClass))
       return oldDoc;
     if (!dismissedFailure && dismissFailurePrompt()) dismissedFailure = true;
+    dismissConfirmIfShown();
     const frame = /** @type {HTMLIFrameElement|null} */ (
       taskDoc.querySelector(SELECTORS.quiz.frameContentId)
     );
@@ -153,7 +193,7 @@ const waitForResult = async (taskDoc, oldDoc, container) => {
     )
       return doc;
     return null;
-  }, 30000);
+  }, 60000);
   assert(next, "等待测验结果或任务点完成超时");
   return next;
 };

@@ -76,8 +76,12 @@ export const handleTab = async (chapterDoc) => {
       .querySelector(SELECTORS.taskPoint.condition)
       ?.textContent?.includes("观看时长");
     if (hasWatchDuration) {
-      config.lockSpeed = null;
-      console.warn(`${taskInfo} 有观看时长要求，关闭后续倍速锁定`);
+      // 本 fork 默认保持用户配置倍速：观看时长类任务也按锁定倍速播放，交给平台自行判定完成。
+      console.warn(
+        config.lockSpeed != null
+          ? `${taskInfo} 有观看时长要求，仍保持 ${config.lockSpeed}x 倍速锁定`
+          : `${taskInfo} 有观看时长要求，未配置倍速，保持原速`,
+      );
     }
     await wait.element(
       null,
