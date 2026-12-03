@@ -19,6 +19,12 @@ const sharedOptions = {
 
 const workExam = {
   form: "#submitForm",
+  submit: {
+    button: "a.completeBtn",
+    confirmCandidates: "a, button",
+    donePath: "/mooc2/work/prompt",
+    doneText: /提交成功|本次作业|得分/,
+  },
   question: ".questionLi.singleQuesId",
   number: ".mark_name",
   kind: ".colorShallow",
